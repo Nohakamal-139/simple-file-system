@@ -1,0 +1,5 @@
+*.exe
+*.dat
+*.tmp
+disk_state.json
+__pycache__/

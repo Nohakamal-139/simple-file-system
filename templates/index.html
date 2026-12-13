@@ -1,0 +1,1265 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>VFS Studio — File System Manager</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap');
+
+        :root {
+            --accent: #38bdf8;
+            --bg-app: #070b14;
+            --bg-panel: #0b111e;
+            --bg-elevated: #0e1525;
+            --bg-input: #060911;
+            --bg-tabbar: #080d18;
+            --border-color: rgba(255, 255, 255, 0.08);
+            --text-main: #f1f5f9;
+            --text-muted: #94a3b8;
+            --hover-bg: rgba(255, 255, 255, 0.05);
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: var(--bg-app);
+            color: var(--text-main);
+            background-image:
+                radial-gradient(circle at 15% 0%, color-mix(in srgb, var(--accent) 12%, transparent) 0%, transparent 45%),
+                radial-gradient(circle at 85% 10%, color-mix(in srgb, var(--accent) 8%, transparent) 0%, transparent 40%);
+            transition: background-color 0.25s ease, color 0.25s ease;
+        }
+        .mono { font-family: 'JetBrains Mono', monospace; }
+        .theme-panel { background-color: var(--bg-panel); border-color: var(--border-color); }
+        .theme-elevated { background-color: var(--bg-elevated); border-color: var(--border-color); }
+        .theme-input { background-color: var(--bg-input); border-color: var(--border-color); color: var(--text-main); }
+        .theme-tabbar { background-color: var(--bg-tabbar); border-color: var(--border-color); }
+        .theme-text { color: var(--text-main); }
+        .theme-muted { color: var(--text-muted); }
+        .theme-border { border-color: var(--border-color); }
+        .accent-text { color: var(--accent); }
+        .accent-btn {
+            background-color: var(--accent);
+            color: #060911;
+            box-shadow: 0 8px 20px -6px color-mix(in srgb, var(--accent) 55%, transparent);
+        }
+        .accent-btn:hover { filter: brightness(1.08); }
+        .accent-badge {
+            background-color: color-mix(in srgb, var(--accent) 14%, transparent);
+            color: var(--accent);
+            border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
+        }
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.25); border-radius: 9999px; }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+    <!-- Top Glass Navbar -->
+    <header class="sticky top-0 z-40 border-b theme-border backdrop-blur-xl" style="background-color: color-mix(in srgb, var(--bg-app) 82%, transparent);">
+        <div class="max-w-[1460px] mx-auto px-5 h-16 flex items-center justify-between gap-4">
+            <div class="flex items-center gap-3.5">
+                <div class="w-9 h-9 rounded-xl p-[1px]" style="background: linear-gradient(135deg, var(--accent), #6366f1);">
+                    <div class="w-full h-full rounded-[11px] flex items-center justify-center" style="background-color: var(--bg-panel);">
+                        <svg class="w-5 h-5 accent-text" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M4 7v10c0 2.21 3.582 4 8 4s8-1.79 8-4V7M4 7c0 2.21 3.582 4 8 4s8-1.79 8-4M4 7c0-2.21 3.582-4 8-4s8 1.79 8 4m0 5c0 2.21-3.582 4-8 4s-8-1.79-8-4"/>
+                        </svg>
+                    </div>
+                </div>
+                <div>
+                    <h1 class="text-sm font-semibold theme-text tracking-tight">VFS Studio</h1>
+                    <p class="text-[11px] theme-muted">Virtual Disk &amp; File System Manager</p>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-2">
+                <div class="hidden xl:flex items-center gap-2 px-3 py-1.5 rounded-lg border theme-border text-[11px] mono mr-1" style="background-color: var(--hover-bg);">
+                    <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+                    <span class="theme-muted">Disk:</span>
+                    <span id="navDiskStats" class="theme-text font-semibold">0/32</span>
+                    <span id="navDiskPercent" class="accent-text">(0%)</span>
+                </div>
+
+                <!-- Toggle Commands Notes Sidebar -->
+                <button onclick="toggleNotesSidebar()" id="notesToggleBtn" class="px-3 py-1.5 rounded-lg text-xs font-medium theme-text border theme-border hover:opacity-85 transition-all flex items-center gap-1.5" style="background-color: var(--hover-bg);">
+                    <svg class="w-3.5 h-3.5 text-amber-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"/></svg>
+                    <span class="hidden sm:inline">Commands Notes</span>
+                </button>
+
+                <!-- Theme Studio Trigger -->
+                <button onclick="openThemeModal()" class="px-3 py-1.5 rounded-lg text-xs font-medium theme-text border theme-border hover:opacity-85 transition-all flex items-center gap-1.5" style="background-color: var(--hover-bg);">
+                    <svg class="w-3.5 h-3.5 accent-text" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M7 21a4 4 0 01-4-4V5a2 2 0 012-2h4a2 2 0 012 2v12a4 4 0 01-4 4zm0 0h12a2 2 0 002-2v-4a2 2 0 00-2-2h-2.343M11 7.343l1.657-1.657a2 2 0 012.828 0l2.829 2.829a2 2 0 010 2.828l-8.486 8.485M7 17h.01"/></svg>
+                    <span class="hidden sm:inline">Theme</span>
+                </button>
+
+                <button onclick="resetDisk()" title="Reset Demo" class="px-3 py-1.5 rounded-lg text-xs font-medium theme-muted hover:theme-text border theme-border transition-all flex items-center gap-1.5" style="background-color: var(--hover-bg);">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+                    <span class="hidden sm:inline">Reset</span>
+                </button>
+
+                <button onclick="openFolderModal()" class="px-3 py-1.5 rounded-lg text-xs font-medium theme-text border theme-border transition-all flex items-center gap-1.5" style="background-color: var(--hover-bg);">
+                    <svg class="w-3.5 h-3.5 text-amber-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 13h6m-3-3v6m-9 1V7a2 2 0 012-2h6l2 2h6a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z"/></svg>
+                    New Folder
+                </button>
+
+                <button onclick="openFileModal()" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold accent-btn transition-all flex items-center gap-1.5">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
+                    New File
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main IDE Workspace -->
+    <main class="max-w-[1460px] w-full mx-auto px-5 py-5 flex-1 flex flex-col gap-4">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 flex-1">
+
+            <!-- Left Sidebar: Collapsible Directory Tree -->
+            <aside class="lg:col-span-3 rounded-2xl border theme-panel flex flex-col overflow-hidden shadow-2xl min-h-[580px]">
+                <div class="px-4 py-3.5 border-b theme-border flex items-center justify-between">
+                    <div class="flex items-center gap-2">
+                        <svg class="w-4 h-4 accent-text" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z"/></svg>
+                        <h2 class="text-xs font-semibold uppercase tracking-wider theme-text">Directory Tree</h2>
+                    </div>
+                    <span id="fileCountBadge" class="text-[11px] mono px-2 py-0.5 rounded-md theme-muted border theme-border">0 files</span>
+                </div>
+                <div id="treeContainer" class="p-2.5 overflow-y-auto flex-1 space-y-0.5"></div>
+            </aside>
+
+            <!-- Right Main Area: Tabbed Workspace -->
+            <section id="mainWorkspaceCol" class="lg:col-span-9 rounded-2xl border theme-panel flex flex-col overflow-hidden shadow-2xl min-h-[580px] transition-all">
+
+                <!-- Tab Bar -->
+                <div id="tabBar" class="flex items-center gap-1 px-3 pt-2.5 border-b theme-tabbar overflow-x-auto select-none"></div>
+
+                <!-- VIEW 1: Disk Map & Storage Internals -->
+                <div id="diskTabView" class="p-6 flex-1 flex flex-col gap-6 overflow-y-auto">
+                    <div class="rounded-xl border theme-border p-5" style="background-color: var(--hover-bg);">
+                        <div class="flex flex-wrap items-center justify-between gap-4 mb-3">
+                            <div class="flex items-center gap-6">
+                                <div>
+                                    <span class="text-[11px] uppercase tracking-wider theme-muted font-medium">Virtual Disk</span>
+                                    <div class="flex items-baseline gap-2 mt-0.5">
+                                        <span id="statUsed" class="text-2xl font-bold theme-text mono">0</span>
+                                        <span class="text-xs theme-muted">/ <span id="statTotal" class="mono">32</span> Blocks Used</span>
+                                    </div>
+                                </div>
+                                <div class="h-9 w-[1px]" style="background-color: var(--border-color);"></div>
+                                <div>
+                                    <span class="text-[11px] uppercase tracking-wider theme-muted font-medium">Free Space</span>
+                                    <div class="flex items-baseline gap-1.5 mt-0.5">
+                                        <span id="statFree" class="text-2xl font-bold text-emerald-400 mono">32</span>
+                                        <span class="text-xs theme-muted">Blocks (<span id="statFreeBytes" class="mono">0</span> B)</span>
+                                    </div>
+                                </div>
+                                <div class="h-9 w-[1px] hidden sm:block" style="background-color: var(--border-color);"></div>
+                                <div class="hidden sm:block">
+                                    <span class="text-[11px] uppercase tracking-wider theme-muted font-medium">Block Size</span>
+                                    <div class="text-sm font-semibold theme-text mono mt-1"><span id="statBlockSize">64</span> Bytes</div>
+                                </div>
+                            </div>
+                            <div class="text-right">
+                                <span id="statPercent" class="text-2xl font-bold accent-text mono">0%</span>
+                                <p class="text-[11px] theme-muted">Capacity Utilized</p>
+                            </div>
+                        </div>
+                        <div id="storageBar" class="w-full h-3.5 rounded-full overflow-hidden flex gap-[2px] p-[2px] border theme-border theme-input"></div>
+                        <div id="storageLegend" class="flex flex-wrap items-center gap-4 mt-3 text-[11px] theme-muted"></div>
+                    </div>
+
+                    <div>
+                        <div class="flex items-center justify-between mb-3">
+                            <div>
+                                <h3 class="text-sm font-semibold theme-text">Physical Block Allocation Map</h3>
+                                <p class="text-[11px] theme-muted">Click any allocated block to open its file in a dedicated tab</p>
+                            </div>
+                            <span class="text-[11px] mono theme-muted px-2.5 py-1 rounded-md border theme-border">my_os_disk.dat</span>
+                        </div>
+                        <div id="blockGrid" class="grid grid-cols-4 sm:grid-cols-8 gap-2.5"></div>
+                    </div>
+
+                    <!-- Storage Internals -->
+                    <div class="grid grid-cols-1 xl:grid-cols-2 gap-5 pt-2">
+                        <div class="rounded-xl border theme-border p-4 space-y-3" style="background-color: var(--hover-bg);">
+                            <div class="flex items-center justify-between">
+                                <h4 class="text-xs font-semibold uppercase tracking-wider theme-text">Disk Bitmap &amp; Fragmentation</h4>
+                                <span id="fragBadge" class="text-[11px] mono text-amber-400">0B Wasted</span>
+                            </div>
+                            <div id="bitmapStrip" class="flex flex-wrap gap-1 p-2.5 rounded-lg border theme-border theme-input mono text-[11px]"></div>
+                            <div class="grid grid-cols-3 gap-2 text-center text-[11px]">
+                                <div class="p-2 rounded-lg border theme-border">
+                                    <div class="theme-muted">Allocated Cap</div>
+                                    <div id="fragAllocBytes" class="font-semibold theme-text mono mt-0.5">0 B</div>
+                                </div>
+                                <div class="p-2 rounded-lg border theme-border">
+                                    <div class="theme-muted">Actual Data</div>
+                                    <div id="fragDataBytes" class="font-semibold text-emerald-400 mono mt-0.5">0 B</div>
+                                </div>
+                                <div class="p-2 rounded-lg border theme-border">
+                                    <div class="theme-muted">Internal Frag</div>
+                                    <div id="fragWastedBytes" class="font-semibold text-amber-400 mono mt-0.5">0 B</div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="rounded-xl border theme-border p-4 flex flex-col" style="background-color: var(--hover-bg);">
+                            <h4 class="text-xs font-semibold uppercase tracking-wider theme-text mb-3">File Allocation &amp; Permissions Table</h4>
+                            <div class="overflow-x-auto flex-1 max-h-44 overflow-y-auto">
+                                <table class="w-full text-left text-[11px] mono">
+                                    <thead class="theme-muted border-b theme-border">
+                                        <tr>
+                                            <th class="pb-2">Perms</th>
+                                            <th class="pb-2">File</th>
+                                            <th class="pb-2">Size</th>
+                                            <th class="pb-2">Block Chain</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="fatTableBody" class="divide-y theme-border"></tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- VIEW 2: Interactive Linux Terminal Tab -->
+                <div id="terminalTabView" class="hidden flex-1 flex-col bg-[#0b0610] text-slate-100">
+                    <div class="px-4 py-2.5 border-b border-white/10 bg-black/30 flex flex-wrap items-center gap-1.5">
+                        <span class="text-[11px] text-slate-400 mr-1">Quick Commands:</span>
+                        <button onclick="runQuickCmd('ls -l')" class="px-2 py-0.5 rounded bg-white/10 hover:bg-white/20 text-[11px] mono text-sky-300">ls -l</button>
+                        <button onclick="runQuickCmd('tree')" class="px-2 py-0.5 rounded bg-white/10 hover:bg-white/20 text-[11px] mono text-emerald-300">tree</button>
+                        <button onclick="runQuickCmd('df -h')" class="px-2 py-0.5 rounded bg-white/10 hover:bg-white/20 text-[11px] mono text-amber-300">df -h</button>
+                        <button onclick="runQuickCmd('du -h')" class="px-2 py-0.5 rounded bg-white/10 hover:bg-white/20 text-[11px] mono text-amber-300">du -h</button>
+                        <button onclick="runQuickCmd('cat -n /Documents/lecture.txt')" class="px-2 py-0.5 rounded bg-white/10 hover:bg-white/20 text-[11px] mono text-violet-300">cat -n</button>
+                        <button onclick="runQuickCmd('wc /Documents/lecture.txt')" class="px-2 py-0.5 rounded bg-white/10 hover:bg-white/20 text-[11px] mono text-rose-300">wc</button>
+                        <button data-cmd='find / -name "*.txt"' onclick="runQuickCmd(this.dataset.cmd)" class="px-2 py-0.5 rounded bg-white/10 hover:bg-white/20 text-[11px] mono text-cyan-300">find *.txt</button>
+                        <button onclick="runQuickCmd('help')" class="px-2 py-0.5 rounded bg-white/10 hover:bg-white/20 text-[11px] mono text-slate-300 ml-auto">help</button>
+                        <button onclick="clearTerminal()" class="px-2 py-0.5 rounded bg-white/10 hover:bg-white/20 text-[11px] mono text-slate-300">clear</button>
+                    </div>
+
+                    <div id="termOutput" onclick="document.getElementById('termInput').focus()" class="flex-1 p-5 overflow-y-auto mono text-xs leading-relaxed space-y-2.5 max-h-[450px]">
+                        <div class="text-emerald-400">VFS Shell v1.0 — Connected to Virtual Disk &amp; Directory Tree.</div>
+                        <div class="text-slate-400">Type <span class="text-amber-300">help</span> or open <span class="text-sky-300">Commands Notes</span> in the top bar for all supported commands.</div>
+                    </div>
+
+                    <div class="px-5 py-3.5 border-t border-white/10 bg-black/40 flex items-center gap-2 mono text-xs">
+                        <span class="text-emerald-400 font-semibold shrink-0">student@vfs-os:<span id="termCwd" class="text-sky-400">/</span>$</span>
+                        <input id="termInput" type="text" autocomplete="off" spellcheck="false" placeholder="Enter command..." class="flex-1 bg-transparent text-white focus:outline-none">
+                    </div>
+                </div>
+
+                <!-- VIEW 3: Dedicated Full-Size File Editor Tab -->
+                <div id="fileTabView" class="hidden flex-1 flex-col">
+                    <div class="px-6 py-4 border-b theme-border flex flex-wrap items-center justify-between gap-4">
+                        <div class="flex items-center gap-3">
+                            <span id="inspDot" class="w-3 h-3 rounded-full shrink-0"></span>
+                            <div>
+                                <div class="flex items-center gap-2 flex-wrap">
+                                    <span id="inspPath" class="text-xs theme-muted mono"></span>
+                                    <span class="theme-muted">/</span>
+                                    <h3 id="inspName" class="text-base font-semibold theme-text mono">file.txt</h3>
+                                    <span id="unsavedBadge" class="hidden px-2 py-0.5 text-[10px] font-medium rounded-full bg-amber-500/15 text-amber-400 border border-amber-500/30">Unsaved edits</span>
+                                    <span id="readOnlyBadge" class="hidden px-2 py-0.5 text-[10px] font-semibold rounded-full bg-rose-500/15 text-rose-400 border border-rose-500/30">Read-Only (chmod)</span>
+                                </div>
+                                <div class="flex items-center gap-3 text-[11px] theme-muted mt-1">
+                                    <span>Size: <strong id="inspSize" class="theme-text mono">0</strong> B</span>
+                                    <span>&bull;</span>
+                                    <span>Blocks: <strong id="inspBlocks" class="accent-text mono">[]</strong></span>
+                                    <span>&bull;</span>
+                                    <span>Perms: <strong id="inspPermsText" class="text-emerald-400 mono">-rw-r--r--</strong></span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <select id="permSelect" onchange="changeActivePerm()" title="Change File Permissions (chmod)" class="px-2.5 py-2 rounded-xl text-xs mono border theme-input focus:outline-none">
+                                <option value="644">644 (-rw-r--r-- Read/Write)</option>
+                                <option value="444">444 (-r--r--r-- Read-Only)</option>
+                                <option value="755">755 (-rwxr-xr-x Executable)</option>
+                                <option value="777">777 (-rwxrwxrwx Full)</option>
+                            </select>
+                            <button onclick="saveActiveFile()" class="px-4 py-2 rounded-xl text-xs font-semibold bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-400 border border-emerald-500/30 transition-all flex items-center gap-1.5">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
+                                Save Changes
+                            </button>
+                            <button onclick="deleteActiveFile()" class="px-4 py-2 rounded-xl text-xs font-semibold bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border border-rose-500/25 transition-all flex items-center gap-1.5">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+                                Delete
+                            </button>
+                        </div>
+                    </div>
+
+                    <div id="fileBlockSlices" class="px-6 py-3 border-b theme-border flex flex-wrap items-center gap-2 text-[11px] mono" style="background-color: var(--hover-bg);"></div>
+
+                    <div class="p-5 flex-1 flex flex-col">
+                        <div class="flex items-center justify-between mb-2 px-1">
+                            <span class="text-[11px] uppercase tracking-wider theme-muted font-semibold">File Editor &amp; Reader</span>
+                            <span id="liveByteCounter" class="text-[11px] mono theme-muted">0 bytes</span>
+                        </div>
+                        <textarea id="inspContent" oninput="onEditorInput()" class="w-full flex-1 min-h-[380px] rounded-xl p-5 text-sm mono leading-relaxed border theme-input focus:outline-none resize-y"></textarea>
+                    </div>
+                </div>
+
+            </section>
+        </div>
+
+        <!-- Bottom Console Strip -->
+        <div class="rounded-xl border theme-panel px-4 py-2.5 flex items-center justify-between text-[11px] mono">
+            <div class="flex items-center gap-2.5 theme-muted truncate">
+                <span class="w-2 h-2 rounded-full bg-emerald-400 shrink-0"></span>
+                <span id="consoleLog">System initialized. Virtual disk mounted successfully.</span>
+            </div>
+            <span class="theme-muted hidden sm:inline shrink-0">Simple File System Engine</span>
+        </div>
+    </main>
+
+    <!-- Collapsible Right Notes Sidebar (Commands Cheat Sheet) -->
+    <aside id="notesSidebar" class="fixed top-16 right-0 bottom-0 w-80 sm:w-96 z-40 border-l theme-elevated shadow-2xl transform translate-x-full transition-transform duration-300 flex flex-col">
+        <div class="px-5 py-4 border-b theme-border flex items-center justify-between">
+            <div class="flex items-center gap-2">
+                <svg class="w-4 h-4 text-amber-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"/></svg>
+                <div>
+                    <h3 class="text-xs font-semibold uppercase tracking-wider theme-text">Commands Reference</h3>
+                    <p class="text-[10px] theme-muted">Click any command to send it to Terminal</p>
+                </div>
+            </div>
+            <button onclick="toggleNotesSidebar()" class="w-7 h-7 rounded-lg flex items-center justify-center theme-muted hover:theme-text border theme-border">&times;</button>
+        </div>
+
+        <div class="p-3 border-b theme-border">
+            <input id="notesSearch" type="text" oninput="renderNotesList()" placeholder="Search commands (e.g. chmod, grep, ls)..." class="w-full rounded-xl px-3 py-2 text-xs border theme-input focus:outline-none">
+        </div>
+
+        <div id="notesList" class="flex-1 overflow-y-auto p-4 space-y-5"></div>
+    </aside>
+
+    <!-- Create File Modal -->
+    <div id="fileModal" class="fixed inset-0 bg-black/70 backdrop-blur-sm hidden z-50 flex items-center justify-center p-4">
+        <div class="rounded-2xl border theme-elevated w-full max-w-2xl p-6 shadow-2xl space-y-5">
+            <div class="flex items-center justify-between">
+                <h3 class="text-base font-semibold theme-text">Create New File</h3>
+                <button onclick="closeFileModal()" class="theme-muted hover:theme-text text-xl leading-none">&times;</button>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                    <label class="block text-[11px] font-medium theme-muted uppercase tracking-wider mb-1.5">File Name</label>
+                    <input type="text" id="newFileName" placeholder="e.g. report.txt" class="w-full rounded-xl px-3.5 py-2.5 text-sm border theme-input focus:outline-none">
+                </div>
+                <div>
+                    <label class="block text-[11px] font-medium theme-muted uppercase tracking-wider mb-1.5">Target Directory</label>
+                    <select id="newFilePath" class="w-full rounded-xl px-3.5 py-2.5 text-sm border theme-input focus:outline-none mono"></select>
+                </div>
+            </div>
+            <div>
+                <label class="block text-[11px] font-medium theme-muted uppercase tracking-wider mb-1.5">File Content</label>
+                <textarea id="newFileContent" rows="10" placeholder="Write your file content or code here..." class="w-full rounded-xl p-4 text-sm mono leading-relaxed border theme-input focus:outline-none"></textarea>
+            </div>
+            <div class="flex justify-end gap-2.5">
+                <button onclick="closeFileModal()" class="px-4 py-2 rounded-xl text-xs font-medium theme-text border theme-border" style="background-color: var(--hover-bg);">Cancel</button>
+                <button onclick="submitNewFile()" class="px-5 py-2 rounded-xl text-xs font-semibold accent-btn">Create &amp; Allocate</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Create Folder Modal -->
+    <div id="folderModal" class="fixed inset-0 bg-black/70 backdrop-blur-sm hidden z-50 flex items-center justify-center p-4">
+        <div class="rounded-2xl border theme-elevated w-full max-w-sm p-6 shadow-2xl space-y-5">
+            <div class="flex items-center justify-between">
+                <h3 class="text-base font-semibold theme-text">Create New Directory</h3>
+                <button onclick="closeFolderModal()" class="theme-muted hover:theme-text text-xl leading-none">&times;</button>
+            </div>
+            <div>
+                <label class="block text-[11px] font-medium theme-muted uppercase tracking-wider mb-1.5">Directory Path</label>
+                <input type="text" id="newFolderPath" placeholder="e.g. /Projects/Python" class="w-full rounded-xl px-3.5 py-2.5 text-sm mono border theme-input focus:outline-none">
+                <p class="text-[11px] theme-muted mt-1.5">Start with / to place under root.</p>
+            </div>
+            <div class="flex justify-end gap-2.5">
+                <button onclick="closeFolderModal()" class="px-4 py-2 rounded-xl text-xs font-medium theme-text border theme-border" style="background-color: var(--hover-bg);">Cancel</button>
+                <button onclick="submitNewFolder()" class="px-4 py-2 rounded-xl text-xs font-semibold accent-btn">Create Folder</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Theme Studio Modal -->
+    <div id="themeModal" class="fixed inset-0 bg-black/70 backdrop-blur-sm hidden z-50 flex items-center justify-center p-4">
+        <div class="rounded-2xl border theme-elevated w-full max-w-md p-6 shadow-2xl space-y-5">
+            <div class="flex items-center justify-between">
+                <div>
+                    <h3 class="text-base font-semibold theme-text">Theme &amp; Appearance Studio</h3>
+                    <p class="text-[11px] theme-muted">Customize colors and mode freely</p>
+                </div>
+                <button onclick="closeThemeModal()" class="theme-muted hover:theme-text text-xl leading-none">&times;</button>
+            </div>
+
+            <div>
+                <label class="block text-[11px] font-medium theme-muted uppercase tracking-wider mb-2.5">Curated Presets</label>
+                <div class="grid grid-cols-2 gap-2.5">
+                    <button onclick="applyPreset('midnight')" class="p-3 rounded-xl border theme-border text-left hover:opacity-90 transition-all flex items-center gap-2.5" style="background-color: #070b14; color: #f1f5f9;">
+                        <span class="w-4 h-4 rounded-full bg-[#38bdf8] shrink-0"></span>
+                        <span class="text-xs font-medium">Midnight Sky</span>
+                    </button>
+                    <button onclick="applyPreset('ubuntu')" class="p-3 rounded-xl border theme-border text-left hover:opacity-90 transition-all flex items-center gap-2.5" style="background-color: #24081c; color: #f8fafc;">
+                        <span class="w-4 h-4 rounded-full bg-[#e95420] shrink-0"></span>
+                        <span class="text-xs font-medium">Ubuntu Theme</span>
+                    </button>
+                    <button onclick="applyPreset('violet')" class="p-3 rounded-xl border theme-border text-left hover:opacity-90 transition-all flex items-center gap-2.5" style="background-color: #110d24; color: #f1f5f9;">
+                        <span class="w-4 h-4 rounded-full bg-[#a78bfa] shrink-0"></span>
+                        <span class="text-xs font-medium">Cyber Violet</span>
+                    </button>
+                    <button onclick="applyPreset('emerald')" class="p-3 rounded-xl border theme-border text-left hover:opacity-90 transition-all flex items-center gap-2.5" style="background-color: #081712; color: #f1f5f9;">
+                        <span class="w-4 h-4 rounded-full bg-[#34d399] shrink-0"></span>
+                        <span class="text-xs font-medium">Emerald Matrix</span>
+                    </button>
+                    <button onclick="applyPreset('light')" class="col-span-2 p-3 rounded-xl border border-slate-300 text-left hover:opacity-90 transition-all flex items-center gap-2.5" style="background-color: #f8fafc; color: #0f172a;">
+                        <span class="w-4 h-4 rounded-full bg-[#2563eb] shrink-0"></span>
+                        <span class="text-xs font-semibold">Clean Light Mode</span>
+                    </button>
+                </div>
+            </div>
+
+            <div class="pt-2 border-t theme-border flex items-center justify-between">
+                <div>
+                    <div class="text-xs font-semibold theme-text">Custom Accent Color</div>
+                    <div class="text-[11px] theme-muted">Pick any color for buttons &amp; highlights</div>
+                </div>
+                <input type="color" id="customColorPicker" oninput="setCustomAccent(this.value)" class="w-12 h-9 rounded-lg cursor-pointer bg-transparent border-0">
+            </div>
+
+            <div class="flex justify-end">
+                <button onclick="closeThemeModal()" class="px-5 py-2 rounded-xl text-xs font-semibold accent-btn">Done</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Safe JSON Data Container (No VS Code Lint Errors!) -->
+    <script id="vfs-data" type="application/json">{{ data | tojson | safe }}</script>
+
+    <script>
+        let state = JSON.parse(document.getElementById('vfs-data').textContent);
+        const DISK_TAB = '__disk__';
+        const TERM_TAB = '__term__';
+
+        let activeTab = DISK_TAB;
+        let openTabs = [];
+        let collapsedDirs = {};
+        let draftContents = {};
+        let notesOpen = false;
+
+        let termCwd = '/';
+        let cmdHistory = [];
+        let historyPtr = -1;
+
+        const COMMAND_NOTES = [
+            {
+                category: 'Navigation & Listing',
+                items: [
+                    { cmd: 'pwd', desc: 'Prints the full absolute path of your current directory.', ex: 'pwd' },
+                    { cmd: 'cd [path]', desc: 'Changes directory. Supports /, .. (parent), . (current), and ~ (home).', ex: 'cd /Documents' },
+                    { cmd: 'ls [-l|-a|-lh]', desc: 'Lists files & folders. -l shows permissions & sizes, -a shows hidden entries.', ex: 'ls -l' },
+                    { cmd: 'tree [path]', desc: 'Displays folders and files as a visual branching tree.', ex: 'tree' }
+                ]
+            },
+            {
+                category: 'Files & Directories',
+                items: [
+                    { cmd: 'mkdir <dir>', desc: 'Creates a new directory (folder).', ex: 'mkdir /Notes' },
+                    { cmd: 'rmdir <dir>', desc: 'Deletes an empty directory only.', ex: 'rmdir /Notes' },
+                    { cmd: 'touch <file>', desc: 'Creates a new empty file (0 bytes).', ex: 'touch todo.txt' },
+                    { cmd: 'echo "txt" > file', desc: 'Creates/overwrites a file with text. Use >> to append to end, -e for \\n.', ex: 'echo -e "Ali\\nSara\\nMona" > names.txt' },
+                    { cmd: 'cp [-r] src dst', desc: 'Copies a file (or folder with -r) and allocates new disk blocks.', ex: 'cp /Documents/lecture.txt /copy.txt' },
+                    { cmd: 'mv src dst', desc: 'Moves or renames a file or directory.', ex: 'mv /copy.txt /lecture_bak.txt' },
+                    { cmd: 'rm [-r] target', desc: 'Deletes a file permanently (or directory with -r) and frees blocks.', ex: 'rm /lecture_bak.txt' }
+                ]
+            },
+            {
+                category: 'Viewing, Counting & Searching',
+                items: [
+                    { cmd: 'cat [-n] file', desc: 'Displays file content. -n adds line numbers.', ex: 'cat -n /Documents/lecture.txt' },
+                    { cmd: 'head -n N file', desc: 'Shows the first N lines of a file (default 10).', ex: 'head -n 2 /names.txt' },
+                    { cmd: 'tail -n N file', desc: 'Shows the last N lines of a file (default 10).', ex: 'tail -n 2 /names.txt' },
+                    { cmd: 'wc [-l|-w|-c] file', desc: 'Counts lines (-l), words (-w), and bytes (-c).', ex: 'wc /Documents/lecture.txt' },
+                    { cmd: 'sort [-r] file', desc: 'Sorts lines alphabetically (-r for reverse Z→A).', ex: 'sort /names.txt' },
+                    { cmd: 'grep [-i|-n] "p" f', desc: 'Searches for text inside a file (-i ignore case, -n line numbers).', ex: 'grep -in "OS" /Documents/lecture.txt' },
+                    { cmd: 'find dir -name "p"', desc: 'Searches for files/folders matching a name or wildcard (*.txt).', ex: 'find / -name "*.txt"' }
+                ]
+            },
+            {
+                category: 'Permissions (chmod)',
+                items: [
+                    { cmd: 'chmod 444 file', desc: 'Sets file to Read-Only (-r--r--r--). Blocks editing/saving.', ex: 'chmod 444 /Documents/lecture.txt' },
+                    { cmd: 'chmod 644 file', desc: 'Restores Read/Write for owner (-rw-r--r--).', ex: 'chmod 644 /Documents/lecture.txt' },
+                    { cmd: 'chmod 755 file', desc: 'Gives Read/Write/Execute for owner (-rwxr-xr-x).', ex: 'chmod 755 /Projects/Cpp/main.cpp' },
+                    { cmd: 'chmod u-w / u+w', desc: 'Symbolic mode: remove (-) or add (+) write permission for owner.', ex: 'chmod u+w /Documents/lecture.txt' }
+                ]
+            },
+            {
+                category: 'Disk Space & System',
+                items: [
+                    { cmd: 'df [-h]', desc: 'Disk Free: shows total, used, and available virtual disk space.', ex: 'df -h' },
+                    { cmd: 'du [-h] [dir]', desc: 'Disk Usage: shows how many bytes each directory is using.', ex: 'du -h' },
+                    { cmd: 'man <cmd>', desc: 'Shows manual / help description for a command.', ex: 'man chmod' },
+                    { cmd: 'history / clear', desc: 'history lists previous commands; clear clears the terminal.', ex: 'history' }
+                ]
+            }
+        ];
+
+        const FILE_COLORS = [
+            { bg: 'bg-sky-500/15', border: 'border-sky-400/40', text: 'text-sky-400', bar: 'bg-sky-400' },
+            { bg: 'bg-violet-500/15', border: 'border-violet-400/40', text: 'text-violet-400', bar: 'bg-violet-400' },
+            { bg: 'bg-amber-500/15', border: 'border-amber-400/40', text: 'text-amber-400', bar: 'bg-amber-400' },
+            { bg: 'bg-rose-500/15', border: 'border-rose-400/40', text: 'text-rose-400', bar: 'bg-rose-400' },
+            { bg: 'bg-emerald-500/15', border: 'border-emerald-400/40', text: 'text-emerald-400', bar: 'bg-emerald-400' },
+            { bg: 'bg-indigo-500/15', border: 'border-indigo-400/40', text: 'text-indigo-400', bar: 'bg-indigo-400' }
+        ];
+
+        const THEME_PRESETS = {
+            midnight: { accent: '#38bdf8', app: '#070b14', panel: '#0b111e', elev: '#0e1525', input: '#060911', tab: '#080d18', border: 'rgba(255,255,255,0.08)', text: '#f1f5f9', muted: '#94a3b8', hover: 'rgba(255,255,255,0.04)' },
+            ubuntu:   { accent: '#e95420', app: '#180513', panel: '#22081b', elev: '#2b0b22', input: '#13030e', tab: '#1c0616', border: 'rgba(255,255,255,0.10)', text: '#fdf4f9', muted: '#cba6be', hover: 'rgba(255,255,255,0.05)' },
+            violet:   { accent: '#a78bfa', app: '#070512', panel: '#0f0c21', elev: '#15112c', input: '#06040e', tab: '#0a0818', border: 'rgba(255,255,255,0.08)', text: '#f5f3ff', muted: '#a5b4fc', hover: 'rgba(255,255,255,0.04)' },
+            emerald:  { accent: '#34d399', app: '#030b08', panel: '#07140f', elev: '#0b1e16', input: '#020806', tab: '#05100c', border: 'rgba(255,255,255,0.08)', text: '#ecfdf5', muted: '#6ee7b7', hover: 'rgba(255,255,255,0.04)' },
+            light:    { accent: '#2563eb', app: '#eef2f6', panel: '#ffffff', elev: '#ffffff', input: '#f8fafc', tab: '#f1f5f9', border: 'rgba(15,23,42,0.10)', text: '#0f172a', muted: '#64748b', hover: 'rgba(15,23,42,0.04)' }
+        };
+
+        function applyThemeObj(t) {
+            const r = document.documentElement.style;
+            r.setProperty('--accent', t.accent);
+            r.setProperty('--bg-app', t.app);
+            r.setProperty('--bg-panel', t.panel);
+            r.setProperty('--bg-elevated', t.elev);
+            r.setProperty('--bg-input', t.input);
+            r.setProperty('--bg-tabbar', t.tab);
+            r.setProperty('--border-color', t.border);
+            r.setProperty('--text-main', t.text);
+            r.setProperty('--text-muted', t.muted);
+            r.setProperty('--hover-bg', t.hover);
+            document.getElementById('customColorPicker').value = t.accent;
+            localStorage.setItem('vfs_theme', JSON.stringify(t));
+        }
+
+        function applyPreset(name) { if (THEME_PRESETS[name]) applyThemeObj(THEME_PRESETS[name]); }
+
+        function setCustomAccent(hex) {
+            const saved = JSON.parse(localStorage.getItem('vfs_theme') || 'null') || THEME_PRESETS.midnight;
+            saved.accent = hex;
+            applyThemeObj(saved);
+        }
+
+        function openThemeModal() { document.getElementById('themeModal').classList.remove('hidden'); }
+        function closeThemeModal() { document.getElementById('themeModal').classList.add('hidden'); }
+
+        (function initTheme() {
+            const saved = localStorage.getItem('vfs_theme');
+            if (saved) {
+                try { applyThemeObj(JSON.parse(saved)); return; } catch(e) {}
+            }
+            applyPreset('midnight');
+        })();
+
+        // ==================== NOTES SIDEBAR ====================
+        function toggleNotesSidebar() {
+            notesOpen = !notesOpen;
+            const sb = document.getElementById('notesSidebar');
+            const btn = document.getElementById('notesToggleBtn');
+            if (notesOpen) {
+                sb.classList.remove('translate-x-full');
+                btn.classList.add('accent-badge');
+                renderNotesList();
+            } else {
+                sb.classList.add('translate-x-full');
+                btn.classList.remove('accent-badge');
+            }
+        }
+
+        function renderNotesList() {
+            const q = (document.getElementById('notesSearch').value || '').toLowerCase().trim();
+            const container = document.getElementById('notesList');
+            container.innerHTML = '';
+
+            COMMAND_NOTES.forEach(group => {
+                const filtered = group.items.filter(it =>
+                    it.cmd.toLowerCase().includes(q) ||
+                    it.desc.toLowerCase().includes(q) ||
+                    it.ex.toLowerCase().includes(q)
+                );
+                if (!filtered.length) return;
+
+                const sec = document.createElement('div');
+                sec.className = 'space-y-2';
+                const heading = document.createElement('h4');
+                heading.className = 'text-[10px] font-bold uppercase tracking-wider accent-text px-1';
+                heading.textContent = group.category;
+                sec.appendChild(heading);
+
+                filtered.forEach(it => {
+                    const card = document.createElement('div');
+                    card.className = 'rounded-xl border theme-border p-3 space-y-1.5 transition-all hover:opacity-95 cursor-pointer';
+                    card.style.backgroundColor = 'var(--hover-bg)';
+                    card.title = 'Click to insert example in Terminal';
+                    card.onclick = () => sendExampleToTerminal(it.ex);
+
+                    card.innerHTML = `
+                        <div class="flex items-center justify-between gap-2">
+                            <code class="text-xs font-semibold theme-text mono">${escapeHtml(it.cmd)}</code>
+                            <span class="text-[9px] px-1.5 py-0.5 rounded accent-badge mono">Try</span>
+                        </div>
+                        <p class="text-[11px] theme-muted leading-snug">${escapeHtml(it.desc)}</p>
+                        <div class="text-[10px] mono px-2 py-1 rounded border theme-border theme-input text-emerald-400 truncate">$ ${escapeHtml(it.ex)}</div>
+                    `;
+                    sec.appendChild(card);
+                });
+
+                container.appendChild(sec);
+            });
+        }
+
+        function sendExampleToTerminal(exampleCmd) {
+            activeTab = TERM_TAB;
+            renderAll();
+            const inp = document.getElementById('termInput');
+            inp.value = exampleCmd;
+            inp.focus();
+        }
+
+        function escapeHtml(str) {
+            return String(str).replace(/[&<>"']/g, s => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[s]));
+        }
+
+        function permToRwx(octal) {
+            const s = String(octal || '644').padStart(3, '0').slice(-3);
+            let res = '-';
+            for (const ch of s) {
+                const v = parseInt(ch, 10) || 0;
+                res += (v & 4) ? 'r' : '-';
+                res += (v & 2) ? 'w' : '-';
+                res += (v & 1) ? 'x' : '-';
+            }
+            return res;
+        }
+
+        function getFileKey(f) { return f.path + '::' + f.name; }
+        function getFileColor(idx) { return FILE_COLORS[idx % FILE_COLORS.length]; }
+        function logAction(msg) { document.getElementById('consoleLog').textContent = `[SYS] ${msg}`; }
+
+        function renderAll() {
+            const validKeys = new Set(state.files.map(getFileKey));
+            openTabs = openTabs.filter(k => validKeys.has(k));
+            if (activeTab !== DISK_TAB && activeTab !== TERM_TAB && !validKeys.has(activeTab)) {
+                activeTab = openTabs.length ? openTabs[openTabs.length - 1] : DISK_TAB;
+            }
+            renderStats();
+            renderTree();
+            renderTabs();
+            renderActiveView();
+        }
+
+        function renderStats() {
+            document.getElementById('navDiskStats').textContent = `${state.usedBlocks}/${state.totalBlocks}`;
+            document.getElementById('navDiskPercent').textContent = `(${state.usagePercent}%)`;
+            document.getElementById('statUsed').textContent = state.usedBlocks;
+            document.getElementById('statTotal').textContent = state.totalBlocks;
+            document.getElementById('statFree').textContent = state.freeBlocks;
+            document.getElementById('statFreeBytes').textContent = state.freeBlocks * state.blockSize;
+            document.getElementById('statBlockSize').textContent = state.blockSize;
+            document.getElementById('statPercent').textContent = state.usagePercent + '%';
+            document.getElementById('fileCountBadge').textContent = `${state.files.length} file${state.files.length === 1 ? '' : 's'}`;
+
+            const bar = document.getElementById('storageBar');
+            const legend = document.getElementById('storageLegend');
+            bar.innerHTML = '';
+            legend.innerHTML = '';
+
+            state.files.forEach((f, idx) => {
+                const c = getFileColor(idx);
+                const pct = (f.blocks.length / state.totalBlocks) * 100;
+                if (pct > 0) {
+                    const seg = document.createElement('div');
+                    seg.className = `${c.bar} h-full rounded-full transition-all duration-300 cursor-pointer hover:opacity-80`;
+                    seg.style.width = `${pct}%`;
+                    seg.title = `Open ${f.name} (${f.blocks.length} blks)`;
+                    seg.onclick = () => openFileTab(getFileKey(f));
+                    bar.appendChild(seg);
+                }
+
+                const item = document.createElement('button');
+                item.className = 'flex items-center gap-1.5 hover:opacity-80 transition-opacity';
+                item.onclick = () => openFileTab(getFileKey(f));
+                item.innerHTML = `<span class="w-2 h-2 rounded-full ${c.bar}"></span><span>${escapeHtml(f.name)}</span><span class="opacity-60 mono">(${f.blocks.length} blk${f.blocks.length === 1 ? '' : 's'})</span>`;
+                legend.appendChild(item);
+            });
+
+            if (state.freeBlocks > 0) {
+                const freeItem = document.createElement('span');
+                freeItem.className = 'flex items-center gap-1.5 ml-auto';
+                freeItem.innerHTML = `<span class="w-2 h-2 rounded-full bg-slate-500/40"></span><span>Free (${state.freeBlocks} blks)</span>`;
+                legend.appendChild(freeItem);
+            }
+        }
+
+        function toggleFolder(fullPath) {
+            if (collapsedDirs[fullPath]) delete collapsedDirs[fullPath];
+            else collapsedDirs[fullPath] = true;
+            renderTree();
+        }
+
+        async function deleteFolder(dirPath, e) {
+            e.stopPropagation();
+            if (!confirm(`Delete folder '${dirPath}' and everything inside it?`)) return;
+            const res = await fetch('/api/rmdir', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ path: dirPath })
+            });
+            const data = await res.json();
+            if (data.success) {
+                state = data.state;
+                logAction(`Removed directory ${dirPath}.`);
+                renderAll();
+            } else alert(data.error);
+        }
+
+        function renderTree() {
+            const container = document.getElementById('treeContainer');
+            container.innerHTML = '';
+
+            const rootNode = { name: '/', fullPath: '/', dirs: {}, files: [] };
+            (state.directories || ['/']).forEach(dirPath => {
+                if (dirPath === '/') return;
+                const parts = dirPath.split('/').filter(Boolean);
+                let curr = rootNode, acc = '';
+                parts.forEach(p => {
+                    acc += '/' + p;
+                    if (!curr.dirs[p]) curr.dirs[p] = { name: p, fullPath: acc, dirs: {}, files: [] };
+                    curr = curr.dirs[p];
+                });
+            });
+
+            state.files.forEach((f, idx) => {
+                const parts = f.path.split('/').filter(Boolean);
+                let curr = rootNode, acc = '';
+                parts.forEach(p => {
+                    acc += '/' + p;
+                    if (!curr.dirs[p]) curr.dirs[p] = { name: p, fullPath: acc, dirs: {}, files: [] };
+                    curr = curr.dirs[p];
+                });
+                curr.files.push({ ...f, colorIdx: idx });
+            });
+
+            function buildNodeHtml(node, depth) {
+                const wrapper = document.createElement('div');
+                const indent = depth * 14;
+                const isCollapsed = !!collapsedDirs[node.fullPath];
+
+                const row = document.createElement('div');
+                row.style.paddingLeft = `${indent + 8}px`;
+                row.className = 'group w-full flex items-center justify-between py-1.5 pr-2 rounded-lg text-xs theme-text cursor-pointer select-none transition-colors';
+                row.onmouseenter = () => row.style.backgroundColor = 'var(--hover-bg)';
+                row.onmouseleave = () => row.style.backgroundColor = 'transparent';
+                row.onclick = () => toggleFolder(node.fullPath);
+
+                const left = document.createElement('div');
+                left.className = 'flex items-center gap-2 truncate';
+                left.innerHTML = `
+                    <svg class="w-3.5 h-3.5 theme-muted shrink-0 transition-transform duration-150 ${isCollapsed ? '-rotate-90' : 'rotate-0'}" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
+                    <svg class="w-4 h-4 ${isCollapsed ? 'text-amber-500/60' : 'text-amber-400'} shrink-0" fill="currentColor" viewBox="0 0 20 20"><path d="M2 6a2 2 0 012-2h5l2 2h5a2 2 0 012 2v6a2 2 0 01-2 2H4a2 2 0 01-2-2V6z"/></svg>
+                    <span class="font-medium truncate">${node.fullPath === '/' ? '/ (root)' : escapeHtml(node.name)}</span>
+                `;
+                row.appendChild(left);
+
+                if (node.fullPath !== '/') {
+                    const delBtn = document.createElement('button');
+                    delBtn.className = 'opacity-0 group-hover:opacity-100 text-rose-400 hover:text-rose-300 px-1 text-xs transition-opacity';
+                    delBtn.innerHTML = '&times;';
+                    delBtn.title = 'Delete Folder';
+                    delBtn.onclick = (e) => deleteFolder(node.fullPath, e);
+                    row.appendChild(delBtn);
+                }
+
+                wrapper.appendChild(row);
+
+                if (!isCollapsed) {
+                    const box = document.createElement('div');
+                    box.className = 'space-y-0.5';
+
+                    Object.values(node.dirs).sort((a, b) => a.name.localeCompare(b.name)).forEach(sub => {
+                        box.appendChild(buildNodeHtml(sub, depth + 1));
+                    });
+
+                    node.files.forEach(f => {
+                        const key = getFileKey(f);
+                        const isSelected = key === activeTab;
+                        const c = getFileColor(f.colorIdx);
+                        const isRO = !(parseInt(String(f.permissions || '644')[0], 10) & 2);
+
+                        const fRow = document.createElement('button');
+                        fRow.style.paddingLeft = `${indent + 28}px`;
+                        fRow.className = `w-full flex items-center justify-between py-1.5 pr-2.5 rounded-lg text-xs transition-all text-left border ${
+                            isSelected ? 'accent-badge font-semibold' : 'theme-text border-transparent'
+                        }`;
+                        if (!isSelected) {
+                            fRow.onmouseenter = () => fRow.style.backgroundColor = 'var(--hover-bg)';
+                            fRow.onmouseleave = () => fRow.style.backgroundColor = 'transparent';
+                        }
+                        fRow.onclick = () => openFileTab(key);
+                        fRow.innerHTML = `
+                            <div class="flex items-center gap-2 truncate">
+                                <span class="w-1.5 h-1.5 rounded-full ${c.bar} shrink-0"></span>
+                                <svg class="w-3.5 h-3.5 theme-muted shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z"/></svg>
+                                <span class="truncate mono text-[12px]">${escapeHtml(f.name)}</span>
+                                ${isRO ? '<span class="text-[9px] text-rose-400" title="Read-Only">RO</span>' : ''}
+                            </div>
+                            <span class="text-[10px] mono theme-muted shrink-0">${f.size}B</span>
+                        `;
+                        box.appendChild(fRow);
+                    });
+
+                    wrapper.appendChild(box);
+                }
+
+                return wrapper;
+            }
+
+            container.appendChild(buildNodeHtml(rootNode, 0));
+        }
+
+        function renderTabs() {
+            const tabBar = document.getElementById('tabBar');
+            tabBar.innerHTML = '';
+
+            function makePinned(id, label, iconSvg) {
+                const active = activeTab === id;
+                const btn = document.createElement('button');
+                btn.className = `flex items-center gap-2 px-4 py-2.5 rounded-t-xl text-xs font-medium transition-all border-t border-x shrink-0 ${
+                    active ? 'theme-panel theme-text -mb-[1px] pb-[11px]' : 'bg-transparent theme-muted border-transparent hover:opacity-90'
+                }`;
+                btn.onclick = () => {
+                    activeTab = id;
+                    renderAll();
+                    if (id === TERM_TAB) setTimeout(() => document.getElementById('termInput').focus(), 50);
+                };
+                btn.innerHTML = `${iconSvg}<span>${label}</span>`;
+                return btn;
+            }
+
+            tabBar.appendChild(makePinned(DISK_TAB, 'Disk Map & Internals',
+                `<svg class="w-3.5 h-3.5 accent-text" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"/></svg>`));
+
+            tabBar.appendChild(makePinned(TERM_TAB, 'Terminal (CLI)',
+                `<svg class="w-3.5 h-3.5 text-emerald-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 9l3 3-3 3m5 0h3M5 20h14a2 2 0 002-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>`));
+
+            openTabs.forEach(key => {
+                const fileIdx = state.files.findIndex(f => getFileKey(f) === key);
+                if (fileIdx === -1) return;
+                const f = state.files[fileIdx];
+                const c = getFileColor(fileIdx);
+                const isActive = activeTab === key;
+                const isDirty = draftContents[key] !== undefined && draftContents[key] !== f.content;
+
+                const tabEl = document.createElement('div');
+                tabEl.className = `flex items-center gap-2 pl-3.5 pr-2 py-2.5 rounded-t-xl text-xs font-medium transition-all border-t border-x cursor-pointer shrink-0 ${
+                    isActive ? 'theme-panel theme-text -mb-[1px] pb-[11px]' : 'bg-transparent theme-muted border-transparent hover:opacity-90'
+                }`;
+                tabEl.onclick = () => { activeTab = key; renderAll(); };
+
+                const label = document.createElement('span');
+                label.className = 'flex items-center gap-2 mono';
+                label.innerHTML = `<span class="w-2 h-2 rounded-full ${c.bar}"></span><span>${escapeHtml(f.name)}</span>${isDirty ? '<span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span>' : ''}`;
+
+                const closeBtn = document.createElement('button');
+                closeBtn.className = 'w-5 h-5 rounded-md flex items-center justify-center theme-muted hover:theme-text text-sm leading-none';
+                closeBtn.innerHTML = '&times;';
+                closeBtn.onclick = (e) => { e.stopPropagation(); closeFileTab(key); };
+
+                tabEl.appendChild(label);
+                tabEl.appendChild(closeBtn);
+                tabBar.appendChild(tabEl);
+            });
+        }
+
+        function renderActiveView() {
+            const diskView = document.getElementById('diskTabView');
+            const termView = document.getElementById('terminalTabView');
+            const fileView = document.getElementById('fileTabView');
+
+            [diskView, termView, fileView].forEach(v => { v.classList.add('hidden'); v.classList.remove('flex'); });
+
+            if (activeTab === DISK_TAB) {
+                diskView.classList.remove('hidden'); diskView.classList.add('flex');
+                renderBlockGrid();
+                renderStorageInternals();
+            } else if (activeTab === TERM_TAB) {
+                termView.classList.remove('hidden'); termView.classList.add('flex');
+            } else {
+                fileView.classList.remove('hidden'); fileView.classList.add('flex');
+                renderFileEditor();
+            }
+        }
+
+        function renderBlockGrid() {
+            const grid = document.getElementById('blockGrid');
+            grid.innerHTML = '';
+
+            const blockOwner = {};
+            state.files.forEach((f, idx) => {
+                f.blocks.forEach(bId => { blockOwner[bId] = { file: f, colorIdx: idx }; });
+            });
+
+            state.bitmap.forEach((bit, id) => {
+                const owner = blockOwner[id];
+                const cell = document.createElement('div');
+
+                if (bit === 1 && owner) {
+                    const c = getFileColor(owner.colorIdx);
+                    cell.className = `rounded-xl p-2.5 border transition-all duration-200 cursor-pointer flex flex-col justify-between h-[68px] ${c.bg} ${c.border} hover:scale-[1.04]`;
+                    cell.onclick = () => openFileTab(getFileKey(owner.file));
+                    cell.title = `Block #${id} — Click to open ${owner.file.path}/${owner.file.name}`;
+                    cell.innerHTML = `
+                        <div class="flex items-center justify-between">
+                            <span class="text-[10px] mono theme-text font-semibold">#${String(id).padStart(2, '0')}</span>
+                            <span class="w-1.5 h-1.5 rounded-full ${c.bar}"></span>
+                        </div>
+                        <div class="text-[11px] mono truncate ${c.text} font-medium">${escapeHtml(owner.file.name)}</div>
+                    `;
+                } else if (bit === 1) {
+                    cell.className = 'rounded-xl p-2.5 border border-rose-500/30 bg-rose-500/10 flex flex-col justify-between h-[68px]';
+                    cell.innerHTML = `<span class="text-[10px] mono text-rose-400">#${String(id).padStart(2, '0')}</span><span class="text-[11px] mono text-rose-400">Used</span>`;
+                } else {
+                    cell.className = 'rounded-xl p-2.5 border theme-border theme-input hover:opacity-80 transition-all flex flex-col justify-between h-[68px]';
+                    cell.innerHTML = `
+                        <div class="flex items-center justify-between">
+                            <span class="text-[10px] mono theme-muted">#${String(id).padStart(2, '0')}</span>
+                            <span class="w-1.5 h-1.5 rounded-full bg-emerald-500/40"></span>
+                        </div>
+                        <div class="text-[10px] mono theme-muted opacity-70">Free</div>
+                    `;
+                }
+                grid.appendChild(cell);
+            });
+        }
+
+        function renderStorageInternals() {
+            const strip = document.getElementById('bitmapStrip');
+            strip.innerHTML = '';
+            state.bitmap.forEach((b, i) => {
+                const span = document.createElement('span');
+                span.className = `px-1.5 py-0.5 rounded ${b ? 'bg-rose-500/20 text-rose-400 font-bold' : 'text-emerald-400/70'}`;
+                span.textContent = b;
+                span.title = `Bit #${i}: ${b ? 'Used' : 'Free'}`;
+                strip.appendChild(span);
+            });
+
+            const allocBytes = state.usedBlocks * state.blockSize;
+            const dataBytes = state.files.reduce((acc, f) => acc + f.size, 0);
+            const wasted = Math.max(0, allocBytes - dataBytes);
+
+            document.getElementById('fragAllocBytes').textContent = `${allocBytes} B`;
+            document.getElementById('fragDataBytes').textContent = `${dataBytes} B`;
+            document.getElementById('fragWastedBytes').textContent = `${wasted} B`;
+            document.getElementById('fragBadge').textContent = `${wasted}B Internal Frag`;
+
+            const tbody = document.getElementById('fatTableBody');
+            tbody.innerHTML = '';
+            state.files.forEach((f, idx) => {
+                const c = getFileColor(idx);
+                const tr = document.createElement('tr');
+                tr.className = 'cursor-pointer hover:opacity-80';
+                tr.onclick = () => openFileTab(getFileKey(f));
+                const chain = f.blocks.length ? f.blocks.join(' -> ') : '(empty)';
+                tr.innerHTML = `
+                    <td class="py-2 text-emerald-400">${permToRwx(f.permissions)}</td>
+                    <td class="py-2 ${c.text} font-medium">${escapeHtml(f.name)}</td>
+                    <td class="py-2 theme-muted">${f.size}B</td>
+                    <td class="py-2 accent-text">[${chain}]</td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+
+        function openFileTab(key) {
+            if (!openTabs.includes(key)) openTabs.push(key);
+            activeTab = key;
+            const f = state.files.find(x => getFileKey(x) === key);
+            if (f) logAction(`Read '${f.name}' (${f.size}B, perms ${permToRwx(f.permissions)}, blocks [${f.blocks.join(', ')}]).`);
+            renderAll();
+        }
+
+        function closeFileTab(key) {
+            delete draftContents[key];
+            const idx = openTabs.indexOf(key);
+            openTabs = openTabs.filter(k => k !== key);
+            if (activeTab === key) activeTab = openTabs.length ? openTabs[Math.max(0, idx - 1)] : DISK_TAB;
+            renderAll();
+        }
+
+        function renderFileEditor() {
+            const fileIdx = state.files.findIndex(f => getFileKey(f) === activeTab);
+            if (fileIdx === -1) return;
+            const f = state.files[fileIdx];
+            const c = getFileColor(fileIdx);
+            const currentVal = draftContents[activeTab] !== undefined ? draftContents[activeTab] : (f.content || '');
+            const perm = String(f.permissions || '644');
+            const isWritable = Boolean(parseInt(perm[0], 10) & 2);
+
+            document.getElementById('inspDot').className = `w-3 h-3 rounded-full ${c.bar} shrink-0`;
+            document.getElementById('inspPath').textContent = f.path;
+            document.getElementById('inspName').textContent = f.name;
+            document.getElementById('inspSize').textContent = f.size;
+            document.getElementById('inspBlocks').textContent = `[${f.blocks.join(', ')}]`;
+            document.getElementById('inspPermsText').textContent = `${permToRwx(perm)} (${perm})`;
+
+            const sel = document.getElementById('permSelect');
+            if ([...sel.options].some(o => o.value === perm)) sel.value = perm;
+
+            const roBadge = document.getElementById('readOnlyBadge');
+            if (isWritable) roBadge.classList.add('hidden');
+            else roBadge.classList.remove('hidden');
+
+            const slicesEl = document.getElementById('fileBlockSlices');
+            slicesEl.innerHTML = `<span class="theme-muted font-semibold mr-1">Block Slicing:</span>`;
+            if (!f.blocks.length) {
+                slicesEl.innerHTML += `<span class="theme-muted">0 blocks allocated (empty file)</span>`;
+            } else {
+                let remaining = f.size;
+                f.blocks.forEach((bId) => {
+                    const usedInBlk = Math.min(state.blockSize, remaining);
+                    remaining -= usedInBlk;
+                    const pad = state.blockSize - usedInBlk;
+                    const chip = document.createElement('span');
+                    chip.className = 'px-2.5 py-1 rounded-lg border theme-border theme-input flex items-center gap-1.5';
+                    chip.innerHTML = `<strong class="accent-text">#${String(bId).padStart(2,'0')}</strong> <span class="theme-text">${usedInBlk}/${state.blockSize}B</span> ${pad > 0 ? `<span class="text-amber-400">(${pad}B frag)</span>` : `<span class="text-emerald-400">(100%)</span>`}`;
+                    slicesEl.appendChild(chip);
+                });
+            }
+
+            document.getElementById('inspContent').value = currentVal;
+            updateUnsavedUI(f, currentVal);
+        }
+
+        function onEditorInput() {
+            const f = state.files.find(x => getFileKey(x) === activeTab);
+            if (!f) return;
+            const val = document.getElementById('inspContent').value;
+            draftContents[activeTab] = val;
+            updateUnsavedUI(f, val);
+            renderTabs();
+        }
+
+        function updateUnsavedUI(f, val) {
+            const blocks = val.length ? Math.ceil(val.length / state.blockSize) : 0;
+            document.getElementById('liveByteCounter').textContent = `${val.length} bytes (${blocks} block${blocks === 1 ? '' : 's'})`;
+            const badge = document.getElementById('unsavedBadge');
+            if (val !== f.content) badge.classList.remove('hidden');
+            else badge.classList.add('hidden');
+        }
+
+        async function changeActivePerm() {
+            const f = state.files.find(x => getFileKey(x) === activeTab);
+            if (!f) return;
+            const mode = document.getElementById('permSelect').value;
+            const res = await fetch('/api/chmod', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ filename: f.name, path: f.path, mode })
+            });
+            const data = await res.json();
+            if (data.success) {
+                state = data.state;
+                logAction(`chmod ${mode} ${f.name} -> ${permToRwx(mode)}`);
+                renderAll();
+            } else alert(data.error);
+        }
+
+        async function saveActiveFile() {
+            const f = state.files.find(x => getFileKey(x) === activeTab);
+            if (!f) return;
+            const newContent = document.getElementById('inspContent').value;
+
+            const res = await fetch('/api/update', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ filename: f.name, path: f.path, content: newContent })
+            });
+            const data = await res.json();
+            if (data.success) {
+                delete draftContents[activeTab];
+                state = data.state;
+                logAction(`Saved '${f.name}' (${newContent.length} bytes written to disk).`);
+                renderAll();
+            } else alert(data.error);
+        }
+
+        async function deleteActiveFile() {
+            const f = state.files.find(x => getFileKey(x) === activeTab);
+            if (!f) return;
+            if (!confirm(`Delete '${f.name}' and free blocks [${f.blocks.join(', ')}]?`)) return;
+
+            const keyToClose = activeTab;
+            const res = await fetch('/api/delete', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ filename: f.name, path: f.path })
+            });
+            const data = await res.json();
+            if (data.success) {
+                delete draftContents[keyToClose];
+                state = data.state;
+                logAction(`Deleted '${f.name}' and freed blocks.`);
+                renderAll();
+            } else alert(data.error);
+        }
+
+        // ==================== TERMINAL LOGIC ====================
+        const termInput = document.getElementById('termInput');
+        const termOutput = document.getElementById('termOutput');
+
+        termInput.addEventListener('keydown', async (e) => {
+            if (e.key === 'Enter') {
+                const cmd = termInput.value.trim();
+                termInput.value = '';
+                await executeTerminalCmd(cmd);
+            } else if (e.key === 'ArrowUp') {
+                e.preventDefault();
+                if (cmdHistory.length && historyPtr < cmdHistory.length - 1) {
+                    historyPtr++;
+                    termInput.value = cmdHistory[cmdHistory.length - 1 - historyPtr];
+                }
+            } else if (e.key === 'ArrowDown') {
+                e.preventDefault();
+                if (historyPtr > 0) {
+                    historyPtr--;
+                    termInput.value = cmdHistory[cmdHistory.length - 1 - historyPtr];
+                } else {
+                    historyPtr = -1;
+                    termInput.value = '';
+                }
+            }
+        });
+
+        function clearTerminal() { termOutput.innerHTML = ''; }
+
+        function runQuickCmd(cmd) {
+            termInput.value = cmd;
+            executeTerminalCmd(cmd);
+        }
+
+        async function executeTerminalCmd(cmd) {
+            if (cmd) {
+                cmdHistory.push(cmd);
+                historyPtr = -1;
+            }
+            const promptLine = document.createElement('div');
+            promptLine.innerHTML = `<span class="text-emerald-400 font-semibold">student@vfs-os:<span class="text-sky-400">${escapeHtml(termCwd)}</span>$</span> <span class="text-white">${escapeHtml(cmd)}</span>`;
+            termOutput.appendChild(promptLine);
+
+            if (!cmd) {
+                termOutput.scrollTop = termOutput.scrollHeight;
+                return;
+            }
+
+            const res = await fetch('/api/terminal', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ command: cmd, cwd: termCwd, history: cmdHistory })
+            });
+            const data = await res.json();
+
+            if (data.clear) {
+                clearTerminal();
+                return;
+            }
+
+            termCwd = data.cwd || termCwd;
+            document.getElementById('termCwd').textContent = termCwd;
+            state = data.state || state;
+
+            if (data.output) {
+                const outPre = document.createElement('pre');
+                outPre.className = 'whitespace-pre-wrap text-slate-300 font-normal pl-1';
+                outPre.textContent = data.output;
+                termOutput.appendChild(outPre);
+            }
+
+            termOutput.scrollTop = termOutput.scrollHeight;
+            logAction(`CLI: ${cmd}`);
+            renderStats();
+            renderTree();
+            renderTabs();
+        }
+
+        // ==================== MODALS ====================
+        function openFileModal() {
+            const select = document.getElementById('newFilePath');
+            select.innerHTML = '';
+            (state.directories || ['/']).sort().forEach(d => {
+                const opt = document.createElement('option');
+                opt.value = d; opt.textContent = d;
+                select.appendChild(opt);
+            });
+            document.getElementById('newFileName').value = '';
+            document.getElementById('newFileContent').value = '';
+            document.getElementById('fileModal').classList.remove('hidden');
+        }
+        function closeFileModal() { document.getElementById('fileModal').classList.add('hidden'); }
+
+        async function submitNewFile() {
+            const filename = document.getElementById('newFileName').value.trim();
+            const path = document.getElementById('newFilePath').value;
+            const content = document.getElementById('newFileContent').value;
+            if (!filename) { alert('Please enter a file name.'); return; }
+
+            const res = await fetch('/api/create', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ filename, path, content })
+            });
+            const data = await res.json();
+            if (data.success) {
+                state = data.state;
+                closeFileModal();
+                openFileTab(path + '::' + filename);
+                logAction(`Created '${filename}' in ${path}.`);
+            } else alert(data.error);
+        }
+
+        function openFolderModal() {
+            document.getElementById('newFolderPath').value = '/';
+            document.getElementById('folderModal').classList.remove('hidden');
+        }
+        function closeFolderModal() { document.getElementById('folderModal').classList.add('hidden'); }
+
+        async function submitNewFolder() {
+            const path = document.getElementById('newFolderPath').value.trim();
+            const res = await fetch('/api/mkdir', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ path })
+            });
+            const data = await res.json();
+            if (data.success) {
+                state = data.state;
+                closeFolderModal();
+                logAction(`Created directory ${path}.`);
+                renderAll();
+            } else alert(data.error);
+        }
+
+        async function resetDisk() {
+            if (!confirm('Reset virtual disk to initial demo state?')) return;
+            const res = await fetch('/api/reset', { method: 'POST' });
+            const data = await res.json();
+            if (data.success) {
+                state = data.state;
+                openTabs = [];
+                draftContents = {};
+                termCwd = '/';
+                document.getElementById('termCwd').textContent = '/';
+                activeTab = DISK_TAB;
+                logAction('Virtual disk reset to demo state.');
+                renderAll();
+            }
+        }
+
+        renderAll();
+    </script>
+</body>
+</html>
